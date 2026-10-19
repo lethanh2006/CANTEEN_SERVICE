@@ -1,22 +1,22 @@
-import { getLogContext } from '@nrapp/observability';
-import type { NextFunction, Response } from 'express';
-import type { RequestWithContext } from '../interfaces/request-context.interface';
 import {
+  getLogContext,
   REQUEST_ID_HEADER,
-  RequestIdMiddleware,
   SAFE_REQUEST_ID,
-} from './request-id.middleware';
+} from '@nrapp/observability';
+import type { NextFunction, Response } from 'express';
 
-describe('Canteen request correlation contract', () => {
+import type { RequestWithContext } from '../interfaces/request-context.interface';
+import { RequestIdMiddleware } from './request-id.middleware';
+
+describe('RequestIdMiddleware', () => {
   const middleware = new RequestIdMiddleware();
 
-  it('giữ canonical request ID hợp lệ từ Gateway mà không lưu startedAt', () => {
+  it('giữ request ID hợp lệ do Gateway gửi tới', () => {
     const result = runMiddleware('gateway-request-123');
 
     expect(result.request.requestContext).toEqual({
       requestId: 'gateway-request-123',
     });
-    expect(result.request.requestContext).not.toHaveProperty('startedAt');
     expect(result.context).toEqual({ request_id: 'gateway-request-123' });
   });
 

@@ -158,7 +158,7 @@ stateDiagram-v2
 
 ## 9. Mô hình dữ liệu
 
-Collection MongoDB **`reviews`** (database dùng chung `nrapp_dev`), schema tại `backend/canteen/src/schemas/reviews.schema.ts`.
+Collection MongoDB **`reviews`** (database dùng chung `nrapp_dev`), schema tại `backend/canteen/src/schemas/review.schema.ts`.
 
 | Trường | Kiểu | Bắt buộc | Ghi chú |
 | --- | --- | :---: | --- |
@@ -277,7 +277,7 @@ Số liệu trên cùng khoảng thời gian với bộ lọc `from`/`to`.
 
 | Lớp | Tệp chính |
 | --- | --- |
-| Canteen | `src/modules/review/{review.module,review.controller,review.service}.ts`, `dto/*`, `src/schemas/reviews.schema.ts` |
+| Canteen | `src/modules/review/{review.module,review.controller,review.service}.ts`, `dto/*`, `src/schemas/review.schema.ts` |
 | Gateway | `src/modules/canteen/canteen.controller.ts` & `canteen.service.ts` (nhóm Review), `dto/{upsert-review,reply-review,review-query}.dto.ts` |
 | FE service | `Nrapp/src/services/canteen/review.service.ts` |
 | FE user | `features/canteen/user/ui/OrderReviewPanel.tsx`, `UserStarRating.tsx`; tích hợp trong `UserCanteenScreen.tsx` |

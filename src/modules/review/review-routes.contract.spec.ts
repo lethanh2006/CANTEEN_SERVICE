@@ -1,7 +1,10 @@
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
-import { AUTHENTICATED_KEY } from '../../common/decorators/authenticated.decorator';
-import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+
+import {
+  AUTHENTICATED_KEY,
+  ROLES_KEY,
+} from '../../common/decorators/access.decorator';
 import { ReviewController } from './review.controller';
 
 describe('Hợp đồng API đánh giá căn tin', () => {

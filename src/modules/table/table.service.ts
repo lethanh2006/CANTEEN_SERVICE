@@ -4,18 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, QueryFilter } from 'mongoose';
-import { Table, TableDocument } from '../../schemas/tables.schema';
+import type { QueryFilter } from 'mongoose';
+
+import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
+import { TableRepository } from '../../repositories/table.repository';
+import type { TableDocument } from '../../schemas/table.schema';
 import { CreateTableDto } from './dto/create-table.dto';
 import { ListTablesQueryDto } from './dto/list-tables-query.dto';
-import { UpdateTableDto } from './dto/update-table.dto';
 import { UpdateTableStatusDto } from './dto/update-table-status.dto';
-
-interface MongoDuplicateKeyError {
-  code?: number;
-  keyPattern?: Record<string, number>;
-}
+import { UpdateTableDto } from './dto/update-table.dto';
 
 const TABLE_SORT_FIELDS: readonly string[] = [
   'name',
@@ -27,10 +24,7 @@ const TABLE_SORT_FIELDS: readonly string[] = [
 
 @Injectable()
 export class TableService {
-  constructor(
-    @InjectModel(Table.name)
-    private readonly tableModel: Model<TableDocument>,
-  ) {}
+  constructor(private readonly tables: TableRepository) {}
 
   async findAll(query: ListTablesQueryDto) {
     const page = query.page ?? 1;
@@ -45,20 +39,12 @@ export class TableService {
     }
 
     const filter = this.buildSearchFilter(query.q);
-    const [data, total] = await Promise.all([
-      this.tableModel
-        .find(filter)
-        .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .exec(),
-      this.tableModel
-        .countDocuments(
-          filter,
-          Object.keys(filter).length === 0 ? { hint: '_id_' } : {},
-        )
-        .exec(),
-    ]);
+    const { rows: data, total } = await this.tables.findPage(
+      filter,
+      { [sortBy]: sortOrder === 'asc' ? 1 : -1 },
+      page,
+      limit,
+    );
 
     return {
       data,
@@ -72,7 +58,7 @@ export class TableService {
   }
 
   async findOne(id: string): Promise<TableDocument> {
-    const table = await this.tableModel.findById(id).exec();
+    const table = await this.tables.findById(id);
     if (!table) {
       throw new NotFoundException(`Bàn ăn với ID '${id}' không tồn tại`);
     }
@@ -89,7 +75,7 @@ export class TableService {
     await this.ensureUniqueName(data.name);
 
     try {
-      return await new this.tableModel(data).save();
+      return await this.tables.create(data);
     } catch (error: unknown) {
       this.rethrowPersistenceError(error);
     }
@@ -113,7 +99,7 @@ export class TableService {
 
     try {
       table.set(data);
-      return await table.save();
+      return await this.tables.save(table);
     } catch (error: unknown) {
       this.rethrowPersistenceError(error);
     }
@@ -127,7 +113,7 @@ export class TableService {
       );
     }
 
-    await table.deleteOne();
+    await this.tables.remove(table);
     return table;
   }
 
@@ -138,7 +124,7 @@ export class TableService {
   ): Promise<TableDocument> {
     const table = await this.findOne(id);
     table.status = dto.status;
-    return await table.save();
+    return await this.tables.save(table);
   }
 
   private buildSearchFilter(search?: string): QueryFilter<TableDocument> {
@@ -152,33 +138,16 @@ export class TableService {
   }
 
   private async ensureUniqueName(name: string, excludeId?: string) {
-    const exists = await this.tableModel
-      .exists({
-        name,
-        ...(excludeId ? { _id: { $ne: excludeId } } : {}),
-      })
-      .exec();
-    if (exists) {
+    if (await this.tables.nameTaken(name, excludeId)) {
       throw new ConflictException(`Bàn ăn có name '${name}' đã tồn tại`);
     }
   }
 
   private rethrowPersistenceError(error: unknown): never {
-    if (this.isDuplicateKeyError(error)) {
+    if (isDuplicateKeyError(error)) {
       const field = Object.keys(error.keyPattern ?? {})[0] ?? 'dữ liệu';
       throw new ConflictException(`Bàn ăn có ${field} bị trùng`);
     }
     throw error;
-  }
-
-  private isDuplicateKeyError(
-    error: unknown,
-  ): error is MongoDuplicateKeyError & { code: 11000 } {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    );
   }
 }

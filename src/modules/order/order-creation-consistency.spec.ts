@@ -1,5 +1,11 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Mongoose, Types } from 'mongoose';
+
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
+import { OrderCounterRepository } from '../../repositories/order-counter.repository';
+import { OrderRepository } from '../../repositories/order.repository';
+import { TableRepository } from '../../repositories/table.repository';
 import {
   ORDER_NUMBER_COUNTER_KEY,
   OrderCounterSchema,
@@ -40,7 +46,11 @@ describe('Tạo đơn hàng nhất quán', () => {
     };
     const menuItemModel = {
       find: jest.fn(() => ({
-        exec: jest.fn().mockResolvedValue(options?.menuItems ?? [menuItem]),
+        select: () => ({
+          lean: () => ({
+            exec: jest.fn().mockResolvedValue(options?.menuItems ?? [menuItem]),
+          }),
+        }),
       })),
     };
     const categoryModel = {
@@ -117,12 +127,12 @@ describe('Tạo đơn hàng nhất quán', () => {
     };
 
     const service = new OrderService(
-      orderModel as never,
-      menuItemModel as never,
-      categoryModel as never,
+      new OrderRepository(orderModel as never),
+      new MenuItemRepository(menuItemModel as never),
+      new CategoryRepository(categoryModel as never),
       {} as never,
-      tableModel as never,
-      orderCounterModel as never,
+      new TableRepository(tableModel as never),
+      new OrderCounterRepository(orderCounterModel as never),
     );
     const dto = Object.assign(new CreateOrderDto(), {
       tableId: tableId.toString(),
@@ -307,12 +317,12 @@ describe('Tạo đơn hàng nhất quán', () => {
           sequence: seed + 1,
         });
       const service = new OrderService(
-        harness.orderModel as never,
-        harness.menuItemModel as never,
-        harness.categoryModel as never,
+        new OrderRepository(harness.orderModel as never),
+        new MenuItemRepository(harness.menuItemModel as never),
+        new CategoryRepository(harness.categoryModel as never),
         {} as never,
-        harness.tableModel as never,
-        counterModel as never,
+        new TableRepository(harness.tableModel as never),
+        new OrderCounterRepository(counterModel as never),
       );
 
       try {

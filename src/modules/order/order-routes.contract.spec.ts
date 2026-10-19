@@ -1,8 +1,10 @@
+import 'reflect-metadata';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { OrderController } from './order.controller';
+
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderController } from './order.controller';
 
 describe('Hợp đồng API đặt món tiền mặt', () => {
   it('giữ API đơn cơ bản và chỉ một thao tác thu tiền', () => {

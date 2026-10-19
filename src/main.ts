@@ -1,26 +1,34 @@
-import dns from 'dns';
+import dns from 'node:dns';
+import { ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { flushLogger, logException } from '@nrapp/observability';
+
+import { AppModule } from './app.module';
+import { appLogger, nestLogger } from './common/logging/logger';
+import { createValidationException } from './common/pipes/validation-exception';
+
 dns.setServers(['8.8.8.8', '8.8.4.4']);
 
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { flushLogger, logException } from '@nrapp/observability';
-import { AppModule } from './app.module';
-import { createValidationException } from './common/filters/global-exception.filter';
-import { appLogger, nestLogger } from './common/logging/logger';
-
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { logger: nestLogger });
   app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({
-      transform: true,
       whitelist: true,
+      transform: true,
       forbidNonWhitelisted: true,
       exceptionFactory: createValidationException,
     }),
   );
-  await app.listen(process.env.PORT ?? 3000);
+
+  const port = Number(process.env.PORT) || 5005;
+  await app.listen(port);
+  appLogger.info(
+    { 'event.name': 'service.started', 'server.port': port },
+    'Canteen service đã khởi động',
+  );
 }
+
 void bootstrap().catch(async (error: unknown) => {
   logException(
     appLogger,

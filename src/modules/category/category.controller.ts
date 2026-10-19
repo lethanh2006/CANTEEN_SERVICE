@@ -9,15 +9,17 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+
+import { Roles } from '../../common/decorators/access.decorator';
 import { Role } from '../../common/enums/role.enum';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import { CategoryService } from './category.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { ListCategoriesQueryDto } from './dto/list-categories-query.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
+/** Danh mục món của căn tin: ai cũng xem được, chỉ ADMIN thêm, sửa, xóa. */
 @Controller('api/canteen/categories')
 @UseGuards(RolesGuard)
 export class CategoryController {

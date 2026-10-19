@@ -1,19 +1,45 @@
+import { UnauthorizedException } from '@nestjs/common';
+import { Types } from 'mongoose';
+
 import type { AuthenticatedUser } from '../interfaces/authenticated-user.interface';
 
-/** Chuyển dữ liệu không xác định thành thông tin người dùng an toàn về kiểu. */
+/** Giữ lại các trường đã biết; null nếu không phải object hoặc thiếu `_id`. */
 export function parseAuthenticatedUser(
   value: unknown,
 ): AuthenticatedUser | null {
-  if (typeof value !== 'object' || value === null) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
-
   const record = value as Record<string, unknown>;
-  const user: AuthenticatedUser = {
-    ...(typeof record._id === 'string' ? { _id: record._id } : {}),
-    ...(typeof record.id === 'string' ? { id: record.id } : {}),
+  if (typeof record._id !== 'string' || record._id.length === 0) return null;
+  return {
+    _id: record._id,
+    ...(typeof record.email === 'string' ? { email: record.email } : {}),
+    ...(typeof record.username === 'string'
+      ? { username: record.username }
+      : {}),
     ...(typeof record.role === 'string' ? { role: record.role } : {}),
   };
+}
 
-  return user._id || user.id ? user : null;
+/** Đọc người dùng từ `x-user-payload` (base64 của JSON); null nếu không đọc được. */
+export function decodeUserPayload(encoded: string): AuthenticatedUser | null {
+  try {
+    return parseAuthenticatedUser(
+      JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** ID người dùng đã đăng nhập; phải là ObjectId hợp lệ, nếu không trả 401. */
+export function authenticatedUserId(
+  user: AuthenticatedUser,
+  message = 'Thông tin người dùng không hợp lệ hoặc thiếu ID người dùng',
+): string {
+  if (!Types.ObjectId.isValid(user._id)) {
+    throw new UnauthorizedException(message);
+  }
+  return user._id;
 }

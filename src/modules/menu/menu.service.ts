@@ -1,36 +1,34 @@
 import {
-  Injectable,
   BadRequestException,
   ConflictException,
+  Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { Category, CategoryDocument } from '../../schemas/categories.schema';
-import { MenuItem, MenuItemDocument } from '../../schemas/menu_items.schema';
+import { Types } from 'mongoose';
+
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
+import type { Category } from '../../schemas/category.schema';
+import type {
+  MenuItem,
+  MenuItemDocument,
+} from '../../schemas/menu-item.schema';
 import { CreateMenuItemDto } from './dto/create-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
-import { MenuHistoryManager } from './utils/undo-stack';
+import { MenuHistoryManager } from './undo-stack';
 
 @Injectable()
 export class MenuService {
   constructor(
-    @InjectModel(Category.name)
-    private readonly categoryModel: Model<CategoryDocument>,
-    @InjectModel(MenuItem.name)
-    private readonly menuItemModel: Model<MenuItemDocument>,
+    private readonly categories: CategoryRepository,
+    private readonly menuItems: MenuItemRepository,
     private readonly menuHistoryManager: MenuHistoryManager,
   ) {}
 
-  /**
-   * GET /api/canteen/menu/search?q=...
-   * Tìm kiếm trực tiếp trong MongoDB để không phải đồng bộ chỉ mục trong RAM.
-   */
+  /** Tìm trực tiếp trong MongoDB để không phải đồng bộ chỉ mục trong RAM. */
   async searchMenuItems(query: string): Promise<MenuItem[]> {
     const keyword = query?.trim();
-    const activeCategoryIds = await this.categoryModel
-      .distinct('_id', { isActive: true })
-      .exec();
+    const activeCategoryIds = await this.categories.activeIds();
     if (activeCategoryIds.length === 0) return [];
     const filter: Record<string, unknown> = {
       isAvailable: true,
@@ -43,26 +41,17 @@ export class MenuService {
       };
     }
 
-    return await this.menuItemModel.find(filter).sort({ name: 1 }).exec();
+    return await this.menuItems.search(filter);
   }
 
-  /**
-   * Lấy toàn bộ thực đơn đang bán và phân nhóm theo danh mục.
-   */
   async getMenu(): Promise<any[]> {
-    const categories = await this.categoryModel
-      .find({ isActive: true })
-      .sort({ displayOrder: 1 })
-      .exec();
+    const categories = await this.categories.listActive();
 
     if (categories.length === 0) return [];
 
-    const menuItems = await this.menuItemModel
-      .find({
-        categoryId: { $in: categories.map((category) => category._id) },
-        isAvailable: true,
-      })
-      .exec();
+    const menuItems = await this.menuItems.listAvailableInCategories(
+      categories.map((category) => category._id),
+    );
 
     // Nhóm một lần thay vì duyệt lại toàn bộ món cho từng danh mục.
     const itemsByCategory = new Map<string, MenuItemDocument[]>();
@@ -79,51 +68,37 @@ export class MenuService {
     }));
   }
 
-  /**
-   * Trả toàn bộ danh mục và món ăn cho màn quản trị, kể cả dữ liệu đang ẩn.
-   */
   async getAdminMenu(): Promise<{
     categories: Category[];
     items: MenuItem[];
   }> {
     const [categories, items] = await Promise.all([
-      this.categoryModel.find({}).sort({ displayOrder: 1, name: 1 }).exec(),
-      this.menuItemModel.find({}).sort({ name: 1 }).exec(),
+      this.categories.listAll(),
+      this.menuItems.listAll(),
     ]);
 
     return { categories, items };
   }
 
-  /**
-   * Tạo mới một món ăn.
-   */
   async createMenuItem(
     dto: CreateMenuItemDto,
     userId = 'system',
   ): Promise<MenuItem> {
-    const categoryExists = await this.categoryModel
-      .exists({ _id: dto.categoryId })
-      .exec();
-    if (!categoryExists) {
+    if (!(await this.categories.exists(dto.categoryId))) {
       throw new NotFoundException(
         `Danh mục với ID '${dto.categoryId}' không tồn tại`,
       );
     }
 
-    const existingMenuItem = await this.menuItemModel
-      .exists({ name: dto.name.trim() })
-      .exec();
-    if (existingMenuItem) {
+    if (await this.menuItems.nameTaken(dto.name.trim())) {
       throw new ConflictException(`Món ăn có tên '${dto.name}' đã tồn tại`);
     }
 
-    const createdMenuItem = new this.menuItemModel({
+    const savedItem = await this.menuItems.create({
       ...dto,
       name: dto.name.trim(),
       categoryId: new Types.ObjectId(dto.categoryId),
     });
-
-    const savedItem = await createdMenuItem.save();
 
     await this.menuHistoryManager.pushCommand(userId, {
       type: 'CREATE',
@@ -135,24 +110,19 @@ export class MenuService {
     return savedItem;
   }
 
-  /**
-   * Cập nhật món ăn và lưu trạng thái cũ vào ngăn xếp lịch sử.
-   */
+  /** Cập nhật món; trạng thái cũ được đẩy vào ngăn xếp lịch sử để hoàn tác. */
   async updateMenuItem(
     id: string,
     dto: UpdateMenuItemDto,
     userId = 'system',
   ): Promise<MenuItem> {
-    const menuItem = await this.menuItemModel.findById(id).exec();
+    const menuItem = await this.menuItems.findById(id);
     if (!menuItem) {
       throw new NotFoundException(`Món ăn với ID '${id}' không tồn tại`);
     }
 
     if (dto.categoryId) {
-      const categoryExists = await this.categoryModel
-        .exists({ _id: dto.categoryId })
-        .exec();
-      if (!categoryExists) {
+      if (!(await this.categories.exists(dto.categoryId))) {
         throw new NotFoundException(
           `Danh mục với ID '${dto.categoryId}' không tồn tại`,
         );
@@ -162,10 +132,7 @@ export class MenuService {
     if (dto.name) {
       const trimmedName = dto.name.trim();
       if (trimmedName !== menuItem.name) {
-        const existing = await this.menuItemModel
-          .exists({ name: trimmedName })
-          .exec();
-        if (existing) {
+        if (await this.menuItems.nameTaken(trimmedName)) {
           throw new ConflictException(
             `Món ăn có tên '${trimmedName}' đã tồn tại`,
           );
@@ -184,7 +151,7 @@ export class MenuService {
     if (dto.isAvailable !== undefined) menuItem.isAvailable = dto.isAvailable;
     if (dto.options !== undefined) menuItem.options = dto.options;
 
-    const updatedMenuItem = await menuItem.save();
+    const updatedMenuItem = await this.menuItems.save(menuItem);
 
     await this.menuHistoryManager.pushCommand(userId, {
       type: 'UPDATE',
@@ -196,18 +163,16 @@ export class MenuService {
     return updatedMenuItem;
   }
 
-  /**
-   * Xóa vĩnh viễn món ăn và lưu trạng thái cũ vào ngăn xếp lịch sử.
-   */
+  /** Xóa vĩnh viễn món; trạng thái cũ được đẩy vào ngăn xếp lịch sử để hoàn tác. */
   async deleteMenuItem(id: string, userId = 'system'): Promise<MenuItem> {
-    const menuItem = await this.menuItemModel.findById(id).exec();
+    const menuItem = await this.menuItems.findById(id);
     if (!menuItem) {
       throw new NotFoundException(`Món ăn với ID '${id}' không tồn tại`);
     }
 
     const previousData = menuItem.toObject();
 
-    await this.menuItemModel.findByIdAndDelete(id).exec();
+    await this.menuItems.deleteById(id);
 
     await this.menuHistoryManager.pushCommand(userId, {
       type: 'DELETE',
@@ -219,9 +184,6 @@ export class MenuService {
     return menuItem;
   }
 
-  /**
-   * Hoàn tác thay đổi gần nhất trên thực đơn.
-   */
   async undoMenuItemChange(userId = 'system'): Promise<unknown> {
     const command = await this.menuHistoryManager.popUndo(userId);
     if (!command) {
@@ -235,28 +197,26 @@ export class MenuService {
     let res: unknown;
 
     if (type === 'UPDATE') {
-      const menuItem = await this.menuItemModel.findById(menuItemId).exec();
+      const menuItem = await this.menuItems.findById(menuItemId);
       if (!menuItem) {
-        const restoredItem = new this.menuItemModel(previousData);
-        await restoredItem.save();
+        const restoredItem = await this.menuItems.restore(previousData);
         res = {
           message: 'Hoàn tác thành công (Khôi phục món ăn đã bị xóa)',
           item: restoredItem,
         };
       } else {
         Object.assign(menuItem, previousData);
-        const saved = await menuItem.save();
+        const saved = await this.menuItems.save(menuItem);
         res = { message: 'Hoàn tác cập nhật thành công', item: saved };
       }
     } else if (type === 'CREATE') {
-      await this.menuItemModel.findByIdAndDelete(menuItemId).exec();
+      await this.menuItems.deleteById(menuItemId);
       res = {
         message: 'Hoàn tác tạo mới thành công (Đã xóa món ăn)',
         menuItemId,
       };
     } else if (type === 'DELETE') {
-      const restoredItem = new this.menuItemModel(previousData);
-      await restoredItem.save();
+      const restoredItem = await this.menuItems.restore(previousData);
       res = {
         message: 'Hoàn tác xóa thành công (Khôi phục món ăn)',
         item: restoredItem,
@@ -266,9 +226,6 @@ export class MenuService {
     return res;
   }
 
-  /**
-   * Làm lại thay đổi vừa được hoàn tác trên thực đơn.
-   */
   async redoMenuItemChange(userId = 'system'): Promise<unknown> {
     const command = await this.menuHistoryManager.popRedo(userId);
     if (!command) {
@@ -282,21 +239,20 @@ export class MenuService {
     let res: unknown;
 
     if (type === 'UPDATE') {
-      const menuItem = await this.menuItemModel.findById(menuItemId).exec();
+      const menuItem = await this.menuItems.findById(menuItemId);
       if (!menuItem) {
         throw new NotFoundException(
           `Không tìm thấy món ăn với ID '${menuItemId}' để làm lại cập nhật`,
         );
       }
       Object.assign(menuItem, newData);
-      const saved = await menuItem.save();
+      const saved = await this.menuItems.save(menuItem);
       res = { message: 'Làm lại cập nhật thành công', item: saved };
     } else if (type === 'CREATE') {
-      const recreatedItem = new this.menuItemModel(newData);
-      await recreatedItem.save();
+      const recreatedItem = await this.menuItems.restore(newData);
       res = { message: 'Làm lại tạo mới thành công', item: recreatedItem };
     } else if (type === 'DELETE') {
-      await this.menuItemModel.findByIdAndDelete(menuItemId).exec();
+      await this.menuItems.deleteById(menuItemId);
       res = {
         message: 'Làm lại xóa thành công (Đã xóa lại món ăn)',
         menuItemId,

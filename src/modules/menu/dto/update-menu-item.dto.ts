@@ -1,15 +1,16 @@
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsInt,
   IsMongoId,
-  Max,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+
 import { MenuItemOptionDto } from './create-menu-item.dto';
 
 export class UpdateMenuItemDto {

@@ -8,6 +8,9 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Types } from 'mongoose';
+
+import { OrderRepository } from '../../repositories/order.repository';
+import { ReviewRepository } from '../../repositories/review.repository';
 import { ListReviewsQueryDto } from './dto/list-reviews-query.dto';
 import { ReplyReviewDto } from './dto/reply-review.dto';
 import { UpsertReviewDto } from './dto/upsert-review.dto';
@@ -71,8 +74,8 @@ describe('Đánh giá đơn hàng căn tin', () => {
       aggregate: jest.fn(),
     };
     const service = new ReviewService(
-      reviewModel as never,
-      orderModel as never,
+      new ReviewRepository(reviewModel as never),
+      new OrderRepository(orderModel as never),
     );
     return { service, order, orderModel, reviewModel, upsertChain };
   }
@@ -208,7 +211,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
     it('từ chối danh tính thiếu hoặc sai ID', async () => {
       const { service, order } = createService();
       await expect(
-        service.upsertReview(order!._id.toString(), { rating: 5 }, {}),
+        service.upsertReview(order!._id.toString(), { rating: 5 }, { _id: '' }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(
         service.upsertReview(

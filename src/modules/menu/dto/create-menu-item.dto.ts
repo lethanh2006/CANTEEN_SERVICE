@@ -1,16 +1,16 @@
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsInt,
   IsMongoId,
   IsNotEmpty,
-  Max,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
 
 export class MenuItemOptionDto {
   @IsNotEmpty({ message: 'Tên tùy chọn không được để trống' })

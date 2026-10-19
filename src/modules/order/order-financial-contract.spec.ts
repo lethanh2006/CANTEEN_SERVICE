@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { validateSync } from 'class-validator';
 import { Types } from 'mongoose';
+
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
 import { CreateMenuItemDto } from '../menu/dto/create-menu-item.dto';
 import { CreateOrderDto, CreateOrderItemDto } from './dto/create-order.dto';
 import { OrderService } from './order.service';
@@ -38,13 +41,17 @@ describe('Hợp đồng tiền và số lượng của đơn hàng', () => {
     };
     const menuItemModel = {
       find: jest.fn(() => ({
-        exec: jest.fn().mockResolvedValue([menuItem]),
+        select: () => ({
+          lean: () => ({ exec: jest.fn().mockResolvedValue([menuItem]) }),
+        }),
       })),
     };
     const service = new OrderService(
       {} as never,
-      menuItemModel as never,
-      createActiveCategoryModel(menuItem.categoryId) as never,
+      new MenuItemRepository(menuItemModel as never),
+      new CategoryRepository(
+        createActiveCategoryModel(menuItem.categoryId) as never,
+      ),
       {} as never,
       {} as never,
       {} as never,
@@ -75,13 +82,17 @@ describe('Hợp đồng tiền và số lượng của đơn hàng', () => {
     };
     const menuItemModel = {
       find: jest.fn(() => ({
-        exec: jest.fn().mockResolvedValue([menuItem]),
+        select: () => ({
+          lean: () => ({ exec: jest.fn().mockResolvedValue([menuItem]) }),
+        }),
       })),
     };
     const service = new OrderService(
       {} as never,
-      menuItemModel as never,
-      createActiveCategoryModel(menuItem.categoryId) as never,
+      new MenuItemRepository(menuItemModel as never),
+      new CategoryRepository(
+        createActiveCategoryModel(menuItem.categoryId) as never,
+      ),
       {} as never,
       {} as never,
       {} as never,

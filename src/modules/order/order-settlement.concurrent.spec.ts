@@ -1,4 +1,7 @@
 import { Types } from 'mongoose';
+
+import { OrderRepository } from '../../repositories/order.repository';
+import { TableRepository } from '../../repositories/table.repository';
 import { OrderSettlementService } from './order-settlement.service';
 
 describe('Đối soát bàn có nhiều đơn', () => {
@@ -11,7 +14,9 @@ describe('Đối soát bàn có nhiều đơn', () => {
     const orderModel = {
       findById: jest.fn(() => ({
         select: jest.fn(() => ({
-          exec: jest.fn().mockResolvedValue({ tableId }),
+          lean: jest.fn(() => ({
+            exec: jest.fn().mockResolvedValue({ tableId }),
+          })),
         })),
       })),
       exists: jest.fn(() => ({
@@ -21,8 +26,8 @@ describe('Đối soát bàn có nhiều đơn', () => {
 
     return {
       service: new OrderSettlementService(
-        orderModel as never,
-        tableModel as never,
+        new OrderRepository(orderModel as never),
+        new TableRepository(tableModel as never),
       ),
       tableModel,
     };

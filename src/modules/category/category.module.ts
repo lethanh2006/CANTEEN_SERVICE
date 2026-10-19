@@ -1,17 +1,11 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
-import { Category, CategorySchema } from '../../schemas/categories.schema';
-import { MenuItem, MenuItemSchema } from '../../schemas/menu_items.schema';
+
+import { RepositoriesModule } from '../../repositories/repositories.module';
 import { CategoryController } from './category.controller';
 import { CategoryService } from './category.service';
 
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: Category.name, schema: CategorySchema },
-      { name: MenuItem.name, schema: MenuItemSchema },
-    ]),
-  ],
+  imports: [RepositoriesModule],
   controllers: [CategoryController],
   providers: [CategoryService],
   exports: [CategoryService],

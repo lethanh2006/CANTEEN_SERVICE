@@ -19,6 +19,20 @@ thông qua API Gateway.
 Service hiện chỉ hỗ trợ đơn `CASH`. Service không còn module bếp, kho, nguyên
 liệu, phân bàn tự động, giảm giá/trợ cấp, thanh toán QR, RabbitMQ hoặc outbox.
 
+## Kho dữ liệu
+
+- **MongoDB** giữ `orders` (nhúng dòng món cùng giá chụp tại lúc đặt), `menuitems`
+  (nhúng tùy chọn), `categories`, `tables`, `reviews` và `counters` (mã đơn). Đơn hàng là
+  tài liệu tự đủ nên hợp kho tài liệu. Chiếm bàn là cập nhật có điều kiện trên một tài
+  liệu; nhất quán giữa bàn và đơn dùng bù trừ chứ không dùng giao dịch.
+- **Redis** chỉ giữ ngăn xếp undo/redo menu của admin (tối đa 50 lệnh, 24 giờ). Đây là
+  dữ liệu tạm, đúng loại Redis, nhưng lịch sử được ghi sau khi menu đã lưu vào Mongo
+  và `/health` đòi Redis sẵn sàng, nên Redis lỗi có thể làm request ghi menu lỗi dù dữ
+  liệu đã lưu.
+- Tạo đơn chạm Mongo 6 lần tuần tự; Atlas ở xa VPS nên đây là đường tốn nhất của service.
+
+Đánh giá đầy đủ và các quyết định đang chờ: [docs/DATA_STORES.md](../docs/DATA_STORES.md).
+
 ## Quy tắc đơn hàng
 
 Server đọc giá món và giá tùy chọn từ MongoDB; client chỉ gửi ID món, số lượng và
@@ -56,9 +70,9 @@ Tất cả route nằm dưới `/api/canteen` và được expose qua Gateway.
 | `GET /reviews`, `GET /reviews/summary` | Admin | Lọc, phân trang và thống kê đánh giá |
 | `PATCH /reviews/:id/reply` | Admin | Phản hồi hoặc sửa phản hồi |
 
-`GET /health/live` (và `/health`) báo liveness của process. Endpoint readiness
-báo trạng thái MongoDB và Redis, đồng thời trả response unavailable khi một
-trong hai dependency bị lỗi.
+`GET /health/live` báo liveness của process. `GET /health` và `GET /health/ready`
+là readiness: báo trạng thái MongoDB và Redis (`{ status, service, dependencies }`)
+và trả 503 khi một trong hai dependency bị lỗi.
 
 ## Tin cậy Gateway và bảo mật
 

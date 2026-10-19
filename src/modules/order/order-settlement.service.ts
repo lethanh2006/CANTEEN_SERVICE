@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { Order, OrderDocument } from '../../schemas/orders.schema';
-import { Table, TableDocument } from '../../schemas/tables.schema';
+import type { Types } from 'mongoose';
+
+import { OrderRepository } from '../../repositories/order.repository';
+import { TableRepository } from '../../repositories/table.repository';
 
 /**
  * Đối soát trạng thái bàn từ dữ liệu Order mới nhất trong MongoDB.
@@ -13,38 +13,16 @@ import { Table, TableDocument } from '../../schemas/tables.schema';
 @Injectable()
 export class OrderSettlementService {
   constructor(
-    @InjectModel(Order.name)
-    private readonly orderModel: Model<OrderDocument>,
-    @InjectModel(Table.name)
-    private readonly tableModel: Model<TableDocument>,
+    private readonly orders: OrderRepository,
+    private readonly tables: TableRepository,
   ) {}
 
   async reconcileTableForOrder(
     orderId: string | Types.ObjectId,
   ): Promise<void> {
-    const order = await this.orderModel
-      .findById(orderId)
-      .select({ tableId: 1 })
-      .exec();
-
-    if (!order?.tableId) {
-      return;
-    }
-
-    const unsettledOrder = await this.orderModel
-      .exists({
-        tableId: order.tableId,
-        status: { $ne: 'CANCELLED' },
-        paymentStatus: { $ne: 'PAID' },
-      })
-      .exec();
-    if (unsettledOrder) return;
-
-    await this.tableModel
-      .updateOne(
-        { _id: order.tableId, status: { $ne: 'empty' } },
-        { $set: { status: 'empty' } },
-      )
-      .exec();
+    const tableId = await this.orders.tableIdOf(orderId);
+    if (!tableId) return;
+    if (await this.orders.hasUnsettledAt(tableId)) return;
+    await this.tables.empty(tableId);
   }
 }

@@ -1,4 +1,4 @@
-import { IsString, IsIn } from 'class-validator';
+import { IsIn, IsString } from 'class-validator';
 
 export class UpdateTableStatusDto {
   @IsString()

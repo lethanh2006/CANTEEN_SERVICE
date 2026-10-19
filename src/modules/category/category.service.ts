@@ -4,18 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, QueryFilter } from 'mongoose';
-import { Category, CategoryDocument } from '../../schemas/categories.schema';
-import { MenuItem, MenuItemDocument } from '../../schemas/menu_items.schema';
+import type { QueryFilter } from 'mongoose';
+
+import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
+import type { CategoryDocument } from '../../schemas/category.schema';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { ListCategoriesQueryDto } from './dto/list-categories-query.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
-
-interface MongoDuplicateKeyError {
-  code?: number;
-  keyPattern?: Record<string, number>;
-}
 
 const CATEGORY_SORT_FIELDS: readonly string[] = [
   'name',
@@ -28,10 +25,8 @@ const CATEGORY_SORT_FIELDS: readonly string[] = [
 @Injectable()
 export class CategoryService {
   constructor(
-    @InjectModel(Category.name)
-    private readonly categoryModel: Model<CategoryDocument>,
-    @InjectModel(MenuItem.name)
-    private readonly menuItemModel: Model<MenuItemDocument>,
+    private readonly categories: CategoryRepository,
+    private readonly menuItems: MenuItemRepository,
   ) {}
 
   async findAll(query: ListCategoriesQueryDto) {
@@ -47,20 +42,12 @@ export class CategoryService {
     }
 
     const filter = this.buildSearchFilter(query.q);
-    const [data, total] = await Promise.all([
-      this.categoryModel
-        .find(filter)
-        .sort({ [sortBy]: sortOrder === 'asc' ? 1 : -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .exec(),
-      this.categoryModel
-        .countDocuments(
-          filter,
-          Object.keys(filter).length === 0 ? { hint: '_id_' } : {},
-        )
-        .exec(),
-    ]);
+    const { rows: data, total } = await this.categories.findPage(
+      filter,
+      { [sortBy]: sortOrder === 'asc' ? 1 : -1 },
+      page,
+      limit,
+    );
 
     return {
       data,
@@ -74,7 +61,7 @@ export class CategoryService {
   }
 
   async findOne(id: string): Promise<CategoryDocument> {
-    const category = await this.categoryModel.findById(id).exec();
+    const category = await this.categories.findById(id);
     if (!category) {
       throw new NotFoundException(`Danh mục với ID '${id}' không tồn tại`);
     }
@@ -91,7 +78,7 @@ export class CategoryService {
     await this.ensureUniqueName(data.name);
 
     try {
-      return await new this.categoryModel(data).save();
+      return await this.categories.create(data);
     } catch (error: unknown) {
       this.rethrowPersistenceError(error);
     }
@@ -121,7 +108,7 @@ export class CategoryService {
 
     try {
       category.set(data);
-      return await category.save();
+      return await this.categories.save(category);
     } catch (error: unknown) {
       this.rethrowPersistenceError(error);
     }
@@ -129,16 +116,13 @@ export class CategoryService {
 
   async delete(id: string): Promise<CategoryDocument> {
     const category = await this.findOne(id);
-    const hasMenuItem = await this.menuItemModel
-      .exists({ categoryId: category._id })
-      .exec();
-    if (hasMenuItem) {
+    if (await this.menuItems.categoryHasItems(category._id)) {
       throw new ConflictException(
         `Không thể xóa danh mục '${category.name}' vì vẫn còn món ăn liên quan`,
       );
     }
 
-    await category.deleteOne();
+    await this.categories.remove(category);
     return category;
   }
 
@@ -158,33 +142,16 @@ export class CategoryService {
   }
 
   private async ensureUniqueName(name: string, excludeId?: string) {
-    const exists = await this.categoryModel
-      .exists({
-        name,
-        ...(excludeId ? { _id: { $ne: excludeId } } : {}),
-      })
-      .exec();
-    if (exists) {
+    if (await this.categories.nameTaken(name, excludeId)) {
       throw new ConflictException(`Danh mục có name '${name}' đã tồn tại`);
     }
   }
 
   private rethrowPersistenceError(error: unknown): never {
-    if (this.isDuplicateKeyError(error)) {
+    if (isDuplicateKeyError(error)) {
       const field = Object.keys(error.keyPattern ?? {})[0] ?? 'dữ liệu';
       throw new ConflictException(`Danh mục có ${field} bị trùng`);
     }
     throw error;
-  }
-
-  private isDuplicateKeyError(
-    error: unknown,
-  ): error is MongoDuplicateKeyError & { code: 11000 } {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    );
   }
 }

@@ -4,19 +4,21 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, QueryFilter, Types, UpdateQuery } from 'mongoose';
-import { Order, OrderDocument } from '../../schemas/orders.schema';
-import { Review, ReviewDocument } from '../../schemas/reviews.schema';
+import { QueryFilter, Types, UpdateQuery } from 'mongoose';
+
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
-import { UpsertReviewDto } from './dto/upsert-review.dto';
-import { ReplyReviewDto } from './dto/reply-review.dto';
+import { authenticatedUserId } from '../../common/utils/authenticated-user.util';
+import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
+import { OrderRepository } from '../../repositories/order.repository';
+import { ReviewRepository } from '../../repositories/review.repository';
+import type { Review, ReviewDocument } from '../../schemas/review.schema';
 import {
   ListReviewsQueryDto,
   ReviewRangeQueryDto,
 } from './dto/list-reviews-query.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
+import { UpsertReviewDto } from './dto/upsert-review.dto';
 
 /** Chủ đơn được đánh giá/sửa đánh giá trong khoảng này kể từ lúc thu tiền. */
 export const REVIEW_WINDOW_DAYS = 7;
@@ -34,9 +36,8 @@ export type ReviewSummary = {
 @Injectable()
 export class ReviewService {
   constructor(
-    @InjectModel(Review.name)
-    private readonly reviewModel: Model<ReviewDocument>,
-    @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    private readonly reviews: ReviewRepository,
+    private readonly orders: OrderRepository,
   ) {}
 
   /**
@@ -50,7 +51,7 @@ export class ReviewService {
   ): Promise<Review> {
     const userId = this.requireUserId(user);
 
-    const order = await this.orderModel.findById(orderId).exec();
+    const order = await this.orders.findById(orderId);
     if (!order) {
       throw new NotFoundException(`Đơn hàng với ID '${orderId}' không tồn tại`);
     }
@@ -79,18 +80,9 @@ export class ReviewService {
     };
 
     try {
-      // repliedAt: null chặn ghi đè nếu admin vừa phản hồi; khi đó upsert chạm
-      // unique index orderId và trả về lỗi trùng khóa.
-      return await this.reviewModel
-        .findOneAndUpdate({ orderId: order._id, repliedAt: null }, update, {
-          new: true,
-          upsert: true,
-          runValidators: true,
-        })
-        .orFail()
-        .exec();
+      return await this.reviews.upsertForOrder(order._id, update);
     } catch (error) {
-      if (this.isDuplicateKeyError(error)) {
+      if (isDuplicateKeyError(error)) {
         throw new ConflictException(
           'Đánh giá đã được căn tin phản hồi nên không thể chỉnh sửa',
         );
@@ -102,11 +94,7 @@ export class ReviewService {
   /** Đánh giá của chính người dùng, mới nhất trước. */
   async getMyReviews(user: AuthenticatedUser): Promise<Review[]> {
     const userId = this.requireUserId(user);
-    return await this.reviewModel
-      .find({ userId })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(MY_REVIEWS_LIMIT)
-      .exec();
+    return await this.reviews.listByUser(userId, MY_REVIEWS_LIMIT);
   }
 
   /** Danh sách đánh giá cho màn quản trị, có lọc và phân trang. */
@@ -119,20 +107,11 @@ export class ReviewService {
 
     const page = query.page || 1;
     const limit = query.limit || 20;
-    const [reviews, total] = await Promise.all([
-      this.reviewModel
-        .find(filter)
-        .sort({ createdAt: -1, _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .exec(),
-      this.reviewModel
-        .countDocuments(
-          filter,
-          Object.keys(filter).length === 0 ? { hint: '_id_' } : {},
-        )
-        .exec(),
-    ]);
+    const { rows: reviews, total } = await this.reviews.page(
+      filter,
+      page,
+      limit,
+    );
 
     return {
       reviews,
@@ -144,16 +123,8 @@ export class ReviewService {
   async getSummary(query: ReviewRangeQueryDto): Promise<ReviewSummary> {
     const filter = this.buildRangeFilter(query);
     const [groups, unanswered] = await Promise.all([
-      this.reviewModel
-        .aggregate<{
-          _id: number;
-          count: number;
-        }>([
-          { $match: filter },
-          { $group: { _id: '$rating', count: { $sum: 1 } } },
-        ])
-        .exec(),
-      this.reviewModel.countDocuments({ ...filter, repliedAt: null }).exec(),
+      this.reviews.countByRating(filter),
+      this.reviews.countUnanswered(filter),
     ]);
 
     const distribution: ReviewSummary['distribution'] = {
@@ -188,19 +159,7 @@ export class ReviewService {
     admin: AuthenticatedUser,
   ): Promise<Review> {
     const adminId = this.requireUserId(admin);
-    const review = await this.reviewModel
-      .findByIdAndUpdate(
-        id,
-        {
-          $set: {
-            replyMessage: dto.message,
-            repliedAt: new Date(),
-            repliedBy: adminId,
-          },
-        },
-        { new: true, runValidators: true },
-      )
-      .exec();
+    const review = await this.reviews.reply(id, adminId, dto.message);
     if (!review) {
       throw new NotFoundException(`Đánh giá với ID '${id}' không tồn tại`);
     }
@@ -229,21 +188,6 @@ export class ReviewService {
   }
 
   private requireUserId(user: AuthenticatedUser): Types.ObjectId {
-    const rawUserId = user._id ?? user.id;
-    if (!rawUserId || !Types.ObjectId.isValid(rawUserId)) {
-      throw new UnauthorizedException(
-        'Thông tin người dùng không hợp lệ hoặc thiếu ID người dùng',
-      );
-    }
-    return new Types.ObjectId(rawUserId);
-  }
-
-  private isDuplicateKeyError(error: unknown): boolean {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: unknown }).code === 11000
-    );
+    return new Types.ObjectId(authenticatedUserId(user));
   }
 }

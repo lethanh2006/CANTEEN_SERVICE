@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { RedisService } from '../../redis/redis.service';
+
+import { RedisService } from '../redis/redis.service';
 
 export interface MenuCommand {
   type: 'CREATE' | 'UPDATE' | 'DELETE';

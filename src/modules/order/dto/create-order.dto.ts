@@ -1,17 +1,17 @@
+import { Type } from 'class-transformer';
 import {
-  IsArray,
   ArrayMinSize,
+  IsArray,
   IsEnum,
   IsInt,
   IsMongoId,
   IsNotEmpty,
-  Max,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
 
 export class OrderSelectedOptionDto {
   @IsNotEmpty({ message: 'Tên tùy chọn không được để trống' })

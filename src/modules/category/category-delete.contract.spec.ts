@@ -1,5 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 import { Types } from 'mongoose';
+
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
 import { CategoryService } from './category.service';
 
 describe('Xóa danh mục căn tin', () => {
@@ -29,8 +32,8 @@ describe('Xóa danh mục căn tin', () => {
       categoryModel,
       menuItemModel,
       service: new CategoryService(
-        categoryModel as never,
-        menuItemModel as never,
+        new CategoryRepository(categoryModel as never),
+        new MenuItemRepository(menuItemModel as never),
       ),
     };
   }

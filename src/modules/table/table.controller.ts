@@ -9,16 +9,18 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+
+import { Roles } from '../../common/decorators/access.decorator';
 import { Role } from '../../common/enums/role.enum';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import { CreateTableDto } from './dto/create-table.dto';
 import { ListTablesQueryDto } from './dto/list-tables-query.dto';
-import { UpdateTableDto } from './dto/update-table.dto';
 import { UpdateTableStatusDto } from './dto/update-table-status.dto';
+import { UpdateTableDto } from './dto/update-table.dto';
 import { TableService } from './table.service';
 
+/** Bàn ăn: xem danh sách và chi tiết; ADMIN thêm, sửa, xóa và đổi trạng thái bàn. */
 @Controller('api/canteen/tables')
 @UseGuards(RolesGuard)
 export class TableController {
@@ -43,7 +45,7 @@ export class TableController {
 
   @Patch(':id/status')
   @Roles(Role.ADMIN)
-  async updateTableStatus(
+  updateTableStatus(
     @Param('id', new ParseObjectIdPipe('ID bàn ăn')) id: string,
     @Body() dto: UpdateTableStatusDto,
   ) {

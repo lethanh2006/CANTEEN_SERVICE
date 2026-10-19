@@ -1,3 +1,5 @@
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
 import { MenuService } from './menu.service';
 
 describe('Danh mục thực đơn quản trị', () => {
@@ -17,8 +19,8 @@ describe('Danh mục thực đơn quản trị', () => {
       find: jest.fn(() => ({ sort: menuSort })),
     };
     const service = new MenuService(
-      categoryModel as never,
-      menuItemModel as never,
+      new CategoryRepository(categoryModel as never),
+      new MenuItemRepository(menuItemModel as never),
       {} as never,
     );
 

@@ -6,6 +6,8 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Types } from 'mongoose';
+
+import { OrderRepository } from '../../repositories/order.repository';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import { OrderService } from './order.service';
@@ -53,7 +55,7 @@ describe('Vòng đời đơn hàng tiền mặt', () => {
       reconcileTableForOrder: jest.fn().mockResolvedValue(undefined),
     };
     const service = new OrderService(
-      orderModel as never,
+      new OrderRepository(orderModel as never),
       {} as never,
       {} as never,
       settlement as never,

@@ -6,7 +6,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { REVIEW_COMMENT_MAX_LENGTH } from '../../../schemas/reviews.schema';
+
+import { REVIEW_COMMENT_MAX_LENGTH } from '../../../schemas/review.schema';
 
 export class UpsertReviewDto {
   @IsInt({ message: 'Số sao phải là số nguyên' })

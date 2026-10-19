@@ -1,64 +1,39 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { ConnectionStates } from 'mongoose';
-import type { Connection } from 'mongoose';
+import { type Connection, ConnectionStates } from 'mongoose';
+
 import { RedisService } from '../redis/redis.service';
 
-export interface DependencyHealth {
-  mongodb: 'up' | 'down';
-  redis: 'up' | 'down';
-}
-
-export interface LivenessHealth {
-  status: 'ok';
-  service: 'canteen';
-  timestamp: string;
-}
-
-export interface ReadinessHealth {
+export interface Health {
   status: 'ok' | 'error';
   service: 'canteen';
-  dependencies: DependencyHealth;
-  timestamp: string;
+  dependencies?: Record<string, 'up' | 'down'>;
 }
 
 @Injectable()
 export class HealthService {
   constructor(
-    @InjectConnection() private readonly mongoConnection: Connection,
-    private readonly redisService: RedisService,
+    @InjectConnection() private readonly mongo: Connection,
+    private readonly redis: RedisService,
   ) {}
 
-  getLiveness(): LivenessHealth {
-    return {
-      status: 'ok',
-      service: 'canteen',
-      timestamp: new Date().toISOString(),
-    };
+  getLiveness(): Health {
+    return { status: 'ok', service: 'canteen' };
   }
 
-  getReadiness(): ReadinessHealth {
-    const dependencies: DependencyHealth = {
+  getReadiness(): Health {
+    const dependencies: Record<string, 'up' | 'down'> = {
       mongodb:
-        this.mongoConnection.readyState === ConnectionStates.connected
-          ? 'up'
-          : 'down',
-      redis: this.redisService.isReady() ? 'up' : 'down',
+        this.mongo.readyState === ConnectionStates.connected ? 'up' : 'down',
+      redis: this.redis.isReady() ? 'up' : 'down',
     };
-    const isReady = Object.values(dependencies).every(
-      (status) => status === 'up',
-    );
-    const response: ReadinessHealth = {
-      status: isReady ? 'ok' : 'error',
+    const ready = Object.values(dependencies).every((state) => state === 'up');
+    const result: Health = {
+      status: ready ? 'ok' : 'error',
       service: 'canteen',
       dependencies,
-      timestamp: new Date().toISOString(),
     };
-
-    if (!isReady) {
-      throw new ServiceUnavailableException(response);
-    }
-
-    return response;
+    if (!ready) throw new ServiceUnavailableException(result);
+    return result;
   }
 }

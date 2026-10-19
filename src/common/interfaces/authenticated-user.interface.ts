@@ -1,11 +1,7 @@
-/** Thông tin người dùng được Gateway chuyển tiếp tới dịch vụ căn tin. */
+/** Người dùng đã được Gateway xác thực, chuyển tiếp qua header `x-user-payload`. */
 export interface AuthenticatedUser {
-  _id?: string;
-  id?: string;
+  _id: string;
+  email?: string;
+  username?: string;
   role?: string;
-}
-
-export interface RequestWithAuthenticatedUser {
-  headers: Record<string, string | string[] | undefined>;
-  user?: AuthenticatedUser;
 }

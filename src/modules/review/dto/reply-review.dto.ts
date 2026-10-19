@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
-import { REVIEW_COMMENT_MAX_LENGTH } from '../../../schemas/reviews.schema';
+
+import { REVIEW_COMMENT_MAX_LENGTH } from '../../../schemas/review.schema';
 
 export class ReplyReviewDto {
   @Transform(({ value }: { value: unknown }) =>

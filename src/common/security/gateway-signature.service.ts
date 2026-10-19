@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -5,9 +6,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, timingSafeEqual } from 'crypto';
 
 interface SignedGatewayHeaders {
+  /** Canteen không ký kèm method và path; trường này chỉ để dùng chung với các guard khác. */
+  context?: string;
   payload: string;
   requestId?: string;
   signature?: string;

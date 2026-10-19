@@ -4,14 +4,14 @@ require('ts-node/register/transpile-only');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const mongoose = require('mongoose');
-const { OrderSchema } = require('../src/schemas/orders.schema');
-const { TableSchema } = require('../src/schemas/tables.schema');
+const { OrderSchema } = require('../src/schemas/order.schema');
+const { TableSchema } = require('../src/schemas/table.schema');
 const { OrderCounterSchema } = require('../src/schemas/order-counter.schema');
 const {
   OrderSettlementService,
 } = require('../src/modules/order/order-settlement.service');
-const { MenuItemSchema } = require('../src/schemas/menu_items.schema');
-const { CategorySchema } = require('../src/schemas/categories.schema');
+const { MenuItemSchema } = require('../src/schemas/menu-item.schema');
+const { CategorySchema } = require('../src/schemas/category.schema');
 const { MenuService } = require('../src/modules/menu/menu.service');
 const { OrderService } = require('../src/modules/order/order.service');
 

@@ -1,5 +1,8 @@
-import { MenuService } from './menu.service';
 import { Types } from 'mongoose';
+
+import { CategoryRepository } from '../../repositories/category.repository';
+import { MenuItemRepository } from '../../repositories/menu-item.repository';
+import { MenuService } from './menu.service';
 
 describe('Thực đơn công khai', () => {
   it('chỉ tìm món đang bán thuộc danh mục đang hoạt động', async () => {
@@ -11,8 +14,8 @@ describe('Thực đơn công khai', () => {
     const menuSort = jest.fn(() => ({ exec: menuExec }));
     const menuFind = jest.fn(() => ({ sort: menuSort }));
     const service = new MenuService(
-      { distinct: categoryDistinct } as never,
-      { find: menuFind } as never,
+      new CategoryRepository({ distinct: categoryDistinct } as never),
+      new MenuItemRepository({ find: menuFind } as never),
       {} as never,
     );
 
@@ -29,8 +32,10 @@ describe('Thực đơn công khai', () => {
   it('không truy vấn món khi tìm kiếm mà không có danh mục công khai', async () => {
     const find = jest.fn();
     const service = new MenuService(
-      { distinct: () => ({ exec: () => Promise.resolve([]) }) } as never,
-      { find } as never,
+      new CategoryRepository({
+        distinct: () => ({ exec: () => Promise.resolve([]) }),
+      } as never),
+      new MenuItemRepository({ find } as never),
       {} as never,
     );
 
@@ -51,12 +56,12 @@ describe('Thực đơn công khai', () => {
     ];
     const find = jest.fn(() => ({ exec: () => Promise.resolve(items) }));
     const service = new MenuService(
-      {
+      new CategoryRepository({
         find: () => ({
           sort: () => ({ exec: () => Promise.resolve(categories) }),
         }),
-      } as never,
-      { find } as never,
+      } as never),
+      new MenuItemRepository({ find } as never),
       {} as never,
     );
 
@@ -74,10 +79,10 @@ describe('Thực đơn công khai', () => {
   it('không tải món khi thực đơn không có danh mục hoạt động', async () => {
     const find = jest.fn();
     const service = new MenuService(
-      {
+      new CategoryRepository({
         find: () => ({ sort: () => ({ exec: () => Promise.resolve([]) }) }),
-      } as never,
-      { find } as never,
+      } as never),
+      new MenuItemRepository({ find } as never),
       {} as never,
     );
 
