@@ -9,7 +9,7 @@ import { MongooseModule } from '@nestjs/mongoose';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         uri: config.getOrThrow<string>('MONGO_URL'),
-        dbName: config.get<string>('MONGO_DB_NAME'),
+        dbName: config.get<string>('MONGO_DB_NAME') || 'nrapp',
       }),
     }),
   ],

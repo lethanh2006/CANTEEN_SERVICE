@@ -29,7 +29,7 @@ liệu, phân bàn tự động, giảm giá/trợ cấp, thanh toán QR, Rabbit
   dữ liệu tạm, đúng loại Redis, nhưng lịch sử được ghi sau khi menu đã lưu vào Mongo
   và `/health` đòi Redis sẵn sàng, nên Redis lỗi có thể làm request ghi menu lỗi dù dữ
   liệu đã lưu.
-- Tạo đơn chạm Mongo 6 lần tuần tự; Atlas ở xa VPS nên đây là đường tốn nhất của service.
+- Tạo đơn chạm Mongo 6 lần tuần tự; Atlas ở xa nên đây là đường tốn nhất của service.
 
 Đánh giá đầy đủ và các quyết định đang chờ: [docs/DATA_STORES.md](../docs/DATA_STORES.md).
 
@@ -126,10 +126,7 @@ luồng quan trọng về tính nhất quán đơn hàng/trạng thái bàn.
 Tài liệu chi tiết hơn nằm trong [hướng dẫn vòng đời request](docs/request-lifecycle.md)
 và [hướng dẫn index database](docs/database-indexes.md).
 
-## CI/CD
+## CI
 
-`.github/workflows/ci.yml` gọi reusable workflow kiểm tra Node.js đã pin từ
-[Logger](https://github.com/lethanh2006/Logger). Push thành công vào nhánh mặc
-định sẽ kích hoạt `.github/workflows/cd.yml` và deploy đúng commit thông qua
-reusable VPS workflow đã pin. Xem [.github/CI.md](.github/CI.md) để biết chi tiết
-phát hành.
+`.github/workflows/ci.yml` dùng reusable workflow kiểm tra Node.js đã pin từ
+[Logger](https://github.com/lethanh2006/Logger). Xem [.github/CI.md](.github/CI.md).
