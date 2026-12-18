@@ -31,8 +31,6 @@ liệu, phân bàn tự động, giảm giá/trợ cấp, thanh toán QR, Rabbit
   liệu đã lưu.
 - Tạo đơn chạm Mongo 6 lần tuần tự; Atlas ở xa nên đây là đường tốn nhất của service.
 
-Đánh giá đầy đủ và các quyết định đang chờ: [docs/DATA_STORES.md](../docs/DATA_STORES.md).
-
 ## Quy tắc đơn hàng
 
 Server đọc giá món và giá tùy chọn từ MongoDB; client chỉ gửi ID món, số lượng và
