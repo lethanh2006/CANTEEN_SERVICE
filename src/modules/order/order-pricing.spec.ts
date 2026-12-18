@@ -1,13 +1,18 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import type { MenuItemDocument } from '../../schemas/menu-item.schema';
 import type { CreateOrderDto } from './dto/create-order.dto';
 import { priceOrderItems } from './order-pricing';
+
+/** Mã lỗi mà `run` ném ra; undefined nếu không ném. */
+function thrownCode(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return (error as { code?: unknown }).code;
+  }
+  return undefined;
+}
 
 const categoryId = new Types.ObjectId();
 const menuItemId = new Types.ObjectId();
@@ -84,61 +89,73 @@ describe('priceOrderItems', () => {
   });
 
   it('rejects a menu item that does not exist', () => {
-    expect(() =>
-      priceOrderItems(line(), new Map(), new Set([categoryId.toString()])),
-    ).toThrow(NotFoundException);
+    expect(
+      thrownCode(() =>
+        priceOrderItems(line(), new Map(), new Set([categoryId.toString()])),
+      ),
+    ).toBe('MENU_ITEM_NOT_FOUND');
   });
 
   it('rejects an unavailable item and an item in a hidden category', () => {
-    expect(() => price(line(), menuItem({ isAvailable: false }))).toThrow(
-      ConflictException,
-    );
-    expect(() => price(line(), menuItem(), new Set())).toThrow(
-      ConflictException,
+    expect(
+      thrownCode(() => price(line(), menuItem({ isAvailable: false }))),
+    ).toBe('MENU_ITEM_UNAVAILABLE');
+    expect(thrownCode(() => price(line(), menuItem(), new Set()))).toBe(
+      'MENU_CATEGORY_HIDDEN',
     );
   });
 
   it('rejects a stored price that is not a non-negative safe integer', () => {
     for (const bad of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
-      expect(() => price(line(), menuItem({ price: bad }))).toThrow(
-        ConflictException,
+      expect(thrownCode(() => price(line(), menuItem({ price: bad })))).toBe(
+        'MENU_ITEM_PRICE_INVALID',
       );
     }
   });
 
   it('rejects quantities that are not positive safe integers', () => {
     for (const quantity of [0, -1, 1.5]) {
-      expect(() => price(line({ quantity }))).toThrow(ConflictException);
+      expect(thrownCode(() => price(line({ quantity })))).toBe(
+        'ORDER_TOTAL_INVALID',
+      );
     }
   });
 
   it('rejects a total that would exceed the safe integer range', () => {
-    expect(() =>
-      price(
-        line({ quantity: 2 }),
-        menuItem({ price: Number.MAX_SAFE_INTEGER }),
+    expect(
+      thrownCode(() =>
+        price(
+          line({ quantity: 2 }),
+          menuItem({ price: Number.MAX_SAFE_INTEGER }),
+        ),
       ),
-    ).toThrow(ConflictException);
+    ).toBe('ORDER_TOTAL_INVALID');
   });
 
   it('rejects unknown and duplicated options', () => {
-    expect(() =>
-      price(line({ selectedOptions: [{ name: 'Thêm chả' }] })),
-    ).toThrow(BadRequestException);
-    expect(() =>
-      price(
-        line({
-          selectedOptions: [{ name: 'Thêm trứng' }, { name: 'thêm TRỨNG' }],
-        }),
+    expect(
+      thrownCode(() =>
+        price(line({ selectedOptions: [{ name: 'Thêm chả' }] })),
       ),
-    ).toThrow(BadRequestException);
+    ).toBe('MENU_OPTION_NOT_FOUND');
+    expect(
+      thrownCode(() =>
+        price(
+          line({
+            selectedOptions: [{ name: 'Thêm trứng' }, { name: 'thêm TRỨNG' }],
+          }),
+        ),
+      ),
+    ).toBe('MENU_OPTION_DUPLICATE');
   });
 
   it('rejects an option whose stored price is invalid', () => {
     const broken = menuItem({ options: [{ name: 'Thêm trứng', price: -5 }] });
 
-    expect(() =>
-      price(line({ selectedOptions: [{ name: 'Thêm trứng' }] }), broken),
-    ).toThrow(ConflictException);
+    expect(
+      thrownCode(() =>
+        price(line({ selectedOptions: [{ name: 'Thêm trứng' }] }), broken),
+      ),
+    ).toBe('MENU_OPTION_PRICE_INVALID');
   });
 });

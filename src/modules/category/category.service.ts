@@ -1,11 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { QueryFilter } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
 import { CategoryRepository } from '../../repositories/category.repository';
 import { MenuItemRepository } from '../../repositories/menu-item.repository';
@@ -36,9 +32,10 @@ export class CategoryService {
     const sortOrder = query.sortOrder ?? 'asc';
 
     if (!CATEGORY_SORT_FIELDS.includes(sortBy)) {
-      throw new BadRequestException(
-        `Không hỗ trợ sắp xếp theo '${sortBy}'. Các trường hợp lệ: ${CATEGORY_SORT_FIELDS.join(', ')}`,
-      );
+      throw new AppException('SORT_FIELD_INVALID', {
+        field: sortBy,
+        allowed: CATEGORY_SORT_FIELDS,
+      });
     }
 
     const filter = this.buildSearchFilter(query.q);
@@ -63,7 +60,7 @@ export class CategoryService {
   async findOne(id: string): Promise<CategoryDocument> {
     const category = await this.categories.findById(id);
     if (!category) {
-      throw new NotFoundException(`Danh mục với ID '${id}' không tồn tại`);
+      throw new AppException('CATEGORY_NOT_FOUND', { id });
     }
 
     return category;
@@ -98,9 +95,7 @@ export class CategoryService {
     };
 
     if (Object.keys(data).length === 0) {
-      throw new BadRequestException(
-        'Cần cung cấp ít nhất một trường để cập nhật',
-      );
+      throw new AppException('UPDATE_EMPTY');
     }
     if (data.name !== undefined) {
       await this.ensureUniqueName(data.name, id);
@@ -117,9 +112,7 @@ export class CategoryService {
   async delete(id: string): Promise<CategoryDocument> {
     const category = await this.findOne(id);
     if (await this.menuItems.categoryHasItems(category._id)) {
-      throw new ConflictException(
-        `Không thể xóa danh mục '${category.name}' vì vẫn còn món ăn liên quan`,
-      );
+      throw new AppException('CATEGORY_IN_USE', { name: category.name });
     }
 
     await this.categories.remove(category);
@@ -143,14 +136,14 @@ export class CategoryService {
 
   private async ensureUniqueName(name: string, excludeId?: string) {
     if (await this.categories.nameTaken(name, excludeId)) {
-      throw new ConflictException(`Danh mục có name '${name}' đã tồn tại`);
+      throw new AppException('CATEGORY_NAME_TAKEN', { name });
     }
   }
 
   private rethrowPersistenceError(error: unknown): never {
     if (isDuplicateKeyError(error)) {
       const field = Object.keys(error.keyPattern ?? {})[0] ?? 'dữ liệu';
-      throw new ConflictException(`Danh mục có ${field} bị trùng`);
+      throw new AppException('CATEGORY_DUPLICATE', { field });
     }
     throw error;
   }

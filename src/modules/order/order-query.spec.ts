@@ -1,8 +1,17 @@
-import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import type { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import { buildOrderListFilter } from './order-query';
+
+/** Mã lỗi mà `run` ném ra; undefined nếu không ném. */
+function thrownCode(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return (error as { code?: unknown }).code;
+  }
+  return undefined;
+}
 
 const query = (value: Record<string, unknown>) =>
   value as unknown as ListOrdersQueryDto;
@@ -49,13 +58,15 @@ describe('buildOrderListFilter', () => {
   });
 
   it('rejects a range that ends before it starts', () => {
-    expect(() =>
-      buildOrderListFilter(
-        query({
-          from: '2026-10-31T00:00:00.000Z',
-          to: '2026-10-01T00:00:00.000Z',
-        }),
+    expect(
+      thrownCode(() =>
+        buildOrderListFilter(
+          query({
+            from: '2026-10-31T00:00:00.000Z',
+            to: '2026-10-01T00:00:00.000Z',
+          }),
+        ),
       ),
-    ).toThrow(BadRequestException);
+    ).toBe('TIME_RANGE_INVALID');
   });
 });

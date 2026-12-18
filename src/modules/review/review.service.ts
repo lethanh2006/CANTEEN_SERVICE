@@ -1,12 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { QueryFilter, Types, UpdateQuery } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { authenticatedUserId } from '../../common/utils/authenticated-user.util';
 import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
@@ -53,19 +48,19 @@ export class ReviewService {
 
     const order = await this.orders.findById(orderId);
     if (!order) {
-      throw new NotFoundException(`Đơn hàng với ID '${orderId}' không tồn tại`);
+      throw new AppException('ORDER_NOT_FOUND', { id: orderId });
     }
     if (!order.userId.equals(userId)) {
-      throw new ForbiddenException('Bạn chỉ được đánh giá đơn hàng của mình');
+      throw new AppException('REVIEW_NOT_OWNER');
     }
     if (order.status !== 'COMPLETED' || order.paymentStatus !== 'PAID') {
-      throw new ConflictException('Chỉ đánh giá được đơn đã thanh toán');
+      throw new AppException('REVIEW_ORDER_NOT_PAID');
     }
     const settledAt = order.paidAt ?? order.updatedAt;
     if (Date.now() - settledAt.getTime() > REVIEW_WINDOW_MS) {
-      throw new ConflictException(
-        `Đã quá ${REVIEW_WINDOW_DAYS} ngày kể từ khi thanh toán nên không thể đánh giá`,
-      );
+      throw new AppException('REVIEW_WINDOW_CLOSED', {
+        days: REVIEW_WINDOW_DAYS,
+      });
     }
 
     const comment = dto.comment?.trim();
@@ -83,9 +78,7 @@ export class ReviewService {
       return await this.reviews.upsertForOrder(order._id, update);
     } catch (error) {
       if (isDuplicateKeyError(error)) {
-        throw new ConflictException(
-          'Đánh giá đã được căn tin phản hồi nên không thể chỉnh sửa',
-        );
+        throw new AppException('REVIEW_LOCKED');
       }
       throw error;
     }
@@ -161,7 +154,7 @@ export class ReviewService {
     const adminId = this.requireUserId(admin);
     const review = await this.reviews.reply(id, adminId, dto.message);
     if (!review) {
-      throw new NotFoundException(`Đánh giá với ID '${id}' không tồn tại`);
+      throw new AppException('REVIEW_NOT_FOUND', { id });
     }
     return review;
   }
@@ -172,9 +165,7 @@ export class ReviewService {
     const from = query.from ? new Date(query.from) : undefined;
     const to = query.to ? new Date(query.to) : undefined;
     if (from && to && from > to) {
-      throw new BadRequestException(
-        'Thời gian bắt đầu phải nhỏ hơn hoặc bằng thời gian kết thúc',
-      );
+      throw new AppException('TIME_RANGE_INVALID');
     }
 
     const filter: QueryFilter<ReviewDocument> = {};

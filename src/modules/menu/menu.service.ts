@@ -1,11 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { CategoryRepository } from '../../repositories/category.repository';
 import { MenuItemRepository } from '../../repositories/menu-item.repository';
 import type { Category } from '../../schemas/category.schema';
@@ -85,13 +81,11 @@ export class MenuService {
     userId = 'system',
   ): Promise<MenuItem> {
     if (!(await this.categories.exists(dto.categoryId))) {
-      throw new NotFoundException(
-        `Danh mục với ID '${dto.categoryId}' không tồn tại`,
-      );
+      throw new AppException('CATEGORY_NOT_FOUND', { id: dto.categoryId });
     }
 
     if (await this.menuItems.nameTaken(dto.name.trim())) {
-      throw new ConflictException(`Món ăn có tên '${dto.name}' đã tồn tại`);
+      throw new AppException('MENU_ITEM_NAME_TAKEN', { name: dto.name });
     }
 
     const savedItem = await this.menuItems.create({
@@ -118,14 +112,12 @@ export class MenuService {
   ): Promise<MenuItem> {
     const menuItem = await this.menuItems.findById(id);
     if (!menuItem) {
-      throw new NotFoundException(`Món ăn với ID '${id}' không tồn tại`);
+      throw new AppException('MENU_ITEM_NOT_FOUND', { id });
     }
 
     if (dto.categoryId) {
       if (!(await this.categories.exists(dto.categoryId))) {
-        throw new NotFoundException(
-          `Danh mục với ID '${dto.categoryId}' không tồn tại`,
-        );
+        throw new AppException('CATEGORY_NOT_FOUND', { id: dto.categoryId });
       }
     }
 
@@ -133,9 +125,7 @@ export class MenuService {
       const trimmedName = dto.name.trim();
       if (trimmedName !== menuItem.name) {
         if (await this.menuItems.nameTaken(trimmedName)) {
-          throw new ConflictException(
-            `Món ăn có tên '${trimmedName}' đã tồn tại`,
-          );
+          throw new AppException('MENU_ITEM_NAME_TAKEN', { name: trimmedName });
         }
       }
     }
@@ -167,7 +157,7 @@ export class MenuService {
   async deleteMenuItem(id: string, userId = 'system'): Promise<MenuItem> {
     const menuItem = await this.menuItems.findById(id);
     if (!menuItem) {
-      throw new NotFoundException(`Món ăn với ID '${id}' không tồn tại`);
+      throw new AppException('MENU_ITEM_NOT_FOUND', { id });
     }
 
     const previousData = menuItem.toObject();
@@ -187,9 +177,7 @@ export class MenuService {
   async undoMenuItemChange(userId = 'system'): Promise<unknown> {
     const command = await this.menuHistoryManager.popUndo(userId);
     if (!command) {
-      throw new BadRequestException(
-        'Không có thao tác nào để hoàn tác (Undo Stack rỗng)',
-      );
+      throw new AppException('MENU_UNDO_EMPTY');
     }
 
     const { type, menuItemId } = command;
@@ -229,9 +217,7 @@ export class MenuService {
   async redoMenuItemChange(userId = 'system'): Promise<unknown> {
     const command = await this.menuHistoryManager.popRedo(userId);
     if (!command) {
-      throw new BadRequestException(
-        'Không có thao tác nào để làm lại (Redo Stack rỗng)',
-      );
+      throw new AppException('MENU_REDO_EMPTY');
     }
 
     const { type, menuItemId } = command;
@@ -241,9 +227,7 @@ export class MenuService {
     if (type === 'UPDATE') {
       const menuItem = await this.menuItems.findById(menuItemId);
       if (!menuItem) {
-        throw new NotFoundException(
-          `Không tìm thấy món ăn với ID '${menuItemId}' để làm lại cập nhật`,
-        );
+        throw new AppException('MENU_ITEM_NOT_FOUND', { id: menuItemId });
       }
       Object.assign(menuItem, newData);
       const saved = await this.menuItems.save(menuItem);

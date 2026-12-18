@@ -1,6 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
 import { QueryFilter, Types } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import type { OrderDocument } from '../../schemas/order.schema';
 import type { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 
@@ -16,9 +16,7 @@ export function buildOrderListFilter(
   const from = query.from ? new Date(query.from) : undefined;
   const to = query.to ? new Date(query.to) : undefined;
   if (from && to && from > to) {
-    throw new BadRequestException(
-      'Thời gian bắt đầu phải nhỏ hơn hoặc bằng thời gian kết thúc',
-    );
+    throw new AppException('TIME_RANGE_INVALID');
   }
   if (from || to) {
     filter.createdAt = {

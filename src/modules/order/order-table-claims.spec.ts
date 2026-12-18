@@ -1,8 +1,3 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import { OrderRepository } from '../../repositories/order.repository';
@@ -61,9 +56,9 @@ describe('OrderTableClaims', () => {
     it('từ chối id sai định dạng trước khi chạm DB', async () => {
       const { claims, tableModel } = createClaims();
 
-      await expect(claims.claim('khong-phai-object-id')).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(claims.claim('khong-phai-object-id')).rejects.toMatchObject({
+        code: 'OBJECT_ID_INVALID',
+      });
       expect(tableModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
@@ -72,9 +67,9 @@ describe('OrderTableClaims', () => {
       tableModel.findOneAndUpdate.mockReturnValue(exec(null));
       tableModel.findById.mockReturnValue(exec(null));
 
-      await expect(claims.claim(tableId.toHexString())).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(claims.claim(tableId.toHexString())).rejects.toMatchObject({
+        code: 'TABLE_NOT_FOUND',
+      });
     });
 
     it('từ chối bàn đang reserved và nêu trạng thái hiện tại', async () => {
@@ -86,7 +81,9 @@ describe('OrderTableClaims', () => {
 
       const result = claims.claim(tableId.toHexString());
 
-      await expect(result).rejects.toBeInstanceOf(ConflictException);
+      await expect(result).rejects.toMatchObject({
+        code: 'TABLE_NOT_AVAILABLE',
+      });
       await expect(result).rejects.toThrow("'Bàn 3'");
       await expect(result).rejects.toThrow("'reserved'");
     });

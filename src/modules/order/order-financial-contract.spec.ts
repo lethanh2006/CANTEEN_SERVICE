@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { validateSync } from 'class-validator';
 import { Types } from 'mongoose';
 
@@ -109,6 +109,6 @@ describe('Hợp đồng tiền và số lượng của đơn hàng', () => {
 
     await expect(
       service.createOrder(dto, { _id: new Types.ObjectId().toString() }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ code: 'ORDER_TOTAL_INVALID' });
   });
 });

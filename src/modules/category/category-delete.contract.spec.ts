@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
 import { CategoryRepository } from '../../repositories/category.repository';
@@ -41,9 +40,9 @@ describe('Xóa danh mục căn tin', () => {
   it('chặn xóa danh mục vẫn còn món ăn', async () => {
     const { category, menuItemModel, service } = createService(true);
 
-    await expect(
-      service.delete(category._id.toString()),
-    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.delete(category._id.toString())).rejects.toMatchObject(
+      { code: 'CATEGORY_IN_USE' },
+    );
     expect(menuItemModel.exists).toHaveBeenCalledWith({
       categoryId: category._id,
     });

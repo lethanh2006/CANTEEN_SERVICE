@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Types } from 'mongoose';
@@ -131,7 +125,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
           { rating: 5 },
           owner,
         ),
-      ).rejects.toBeInstanceOf(NotFoundException);
+      ).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
     });
 
     it('từ chối người không phải chủ đơn, kể cả admin', async () => {
@@ -139,7 +133,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
       for (const user of [admin, { _id: new Types.ObjectId().toString() }]) {
         await expect(
           service.upsertReview(order!._id.toString(), { rating: 5 }, user),
-        ).rejects.toBeInstanceOf(ForbiddenException);
+        ).rejects.toMatchObject({ code: 'REVIEW_NOT_OWNER' });
       }
       expect(reviewModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
@@ -177,7 +171,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
           { rating: 5 },
           owner,
         ),
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ code: 'REVIEW_WINDOW_CLOSED' });
       expect(expired.reviewModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
@@ -188,7 +182,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
       });
       await expect(
         service.upsertReview(order!._id.toString(), { rating: 5 }, owner),
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ code: 'REVIEW_WINDOW_CLOSED' });
     });
 
     it('báo xung đột khi đánh giá đã được phản hồi (trùng khóa orderId)', async () => {
@@ -301,7 +295,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
           from: '2026-10-31T00:00:00.000Z',
           to: '2026-10-01T00:00:00.000Z',
         }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toMatchObject({ code: 'TIME_RANGE_INVALID' });
     });
 
     it('thống kê tính trung bình, phân bố đủ 5 mức và số chưa phản hồi', async () => {
@@ -367,7 +361,7 @@ describe('Đánh giá đơn hàng căn tin', () => {
           { message: 'Cảm ơn' },
           admin,
         ),
-      ).rejects.toBeInstanceOf(NotFoundException);
+      ).rejects.toMatchObject({ code: 'REVIEW_NOT_FOUND' });
     });
   });
 

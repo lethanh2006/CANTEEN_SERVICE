@@ -1,11 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { toError } from '../../common/utils/error.util';
 import type { OrderRepository } from '../../repositories/order.repository';
 import type { TableRepository } from '../../repositories/table.repository';
@@ -32,7 +28,7 @@ export class OrderTableClaims {
    */
   async claim(tableId: string): Promise<OrderTableClaim> {
     if (!Types.ObjectId.isValid(tableId)) {
-      throw new BadRequestException('ID bàn ăn không đúng định dạng ObjectId');
+      throw new AppException('OBJECT_ID_INVALID', { field: 'ID bàn ăn' });
     }
     const objectId = new Types.ObjectId(tableId);
     const previous = await this.tables.claim(objectId);
@@ -45,11 +41,12 @@ export class OrderTableClaims {
 
     const existing = await this.tables.findById(objectId);
     if (!existing) {
-      throw new NotFoundException(`Bàn ăn với ID '${tableId}' không tồn tại`);
+      throw new AppException('TABLE_NOT_FOUND', { id: tableId });
     }
-    throw new ConflictException(
-      `Bàn '${existing.name}' đang ở trạng thái '${existing.status}' và không thể nhận đơn`,
-    );
+    throw new AppException('TABLE_NOT_AVAILABLE', {
+      name: existing.name,
+      status: existing.status,
+    });
   }
 
   /**

@@ -1,11 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { QueryFilter } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { isDuplicateKeyError } from '../../common/utils/mongo-error.util';
 import { TableRepository } from '../../repositories/table.repository';
 import type { TableDocument } from '../../schemas/table.schema';
@@ -33,9 +29,10 @@ export class TableService {
     const sortOrder = query.sortOrder ?? 'asc';
 
     if (!TABLE_SORT_FIELDS.includes(sortBy)) {
-      throw new BadRequestException(
-        `Không hỗ trợ sắp xếp theo '${sortBy}'. Các trường hợp lệ: ${TABLE_SORT_FIELDS.join(', ')}`,
-      );
+      throw new AppException('SORT_FIELD_INVALID', {
+        field: sortBy,
+        allowed: TABLE_SORT_FIELDS,
+      });
     }
 
     const filter = this.buildSearchFilter(query.q);
@@ -60,7 +57,7 @@ export class TableService {
   async findOne(id: string): Promise<TableDocument> {
     const table = await this.tables.findById(id);
     if (!table) {
-      throw new NotFoundException(`Bàn ăn với ID '${id}' không tồn tại`);
+      throw new AppException('TABLE_NOT_FOUND', { id });
     }
 
     return table;
@@ -89,9 +86,7 @@ export class TableService {
     };
 
     if (Object.keys(data).length === 0) {
-      throw new BadRequestException(
-        'Cần cung cấp ít nhất một trường để cập nhật',
-      );
+      throw new AppException('UPDATE_EMPTY');
     }
     if (data.name !== undefined) {
       await this.ensureUniqueName(data.name, id);
@@ -108,9 +103,10 @@ export class TableService {
   async delete(id: string): Promise<TableDocument> {
     const table = await this.findOne(id);
     if (table.status !== 'empty') {
-      throw new ConflictException(
-        `Không thể xóa bàn '${table.name}' khi trạng thái là '${table.status}'`,
-      );
+      throw new AppException('TABLE_IN_USE', {
+        name: table.name,
+        status: table.status,
+      });
     }
 
     await this.tables.remove(table);
@@ -139,14 +135,14 @@ export class TableService {
 
   private async ensureUniqueName(name: string, excludeId?: string) {
     if (await this.tables.nameTaken(name, excludeId)) {
-      throw new ConflictException(`Bàn ăn có name '${name}' đã tồn tại`);
+      throw new AppException('TABLE_NAME_TAKEN', { name });
     }
   }
 
   private rethrowPersistenceError(error: unknown): never {
     if (isDuplicateKeyError(error)) {
       const field = Object.keys(error.keyPattern ?? {})[0] ?? 'dữ liệu';
-      throw new ConflictException(`Bàn ăn có ${field} bị trùng`);
+      throw new AppException('TABLE_DUPLICATE', { field });
     }
     throw error;
   }

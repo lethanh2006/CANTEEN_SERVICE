@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
-
+import { AppException } from '../../common/errors/app.exception';
 import type { PricedMenuItem } from '../../repositories/menu-item.repository';
 import type { OrderItem } from '../../schemas/order.schema';
 import type { CreateOrderDto } from './dto/create-order.dto';
@@ -23,21 +18,15 @@ export function priceOrderItems(
   for (const itemDto of items) {
     const menuItem = menuItemsById.get(itemDto.menuItemId.toLowerCase());
     if (!menuItem) {
-      throw new NotFoundException(
-        `Món ăn với ID '${itemDto.menuItemId}' không tồn tại`,
-      );
+      throw new AppException('MENU_ITEM_NOT_FOUND', { id: itemDto.menuItemId });
     }
 
     if (menuItem.isAvailable === false) {
-      throw new ConflictException(
-        `Món ăn '${menuItem.name}' tạm thời ngưng phục vụ`,
-      );
+      throw new AppException('MENU_ITEM_UNAVAILABLE', { name: menuItem.name });
     }
 
     if (!activeCategories.has(menuItem.categoryId.toString())) {
-      throw new ConflictException(
-        `Danh mục của món '${menuItem.name}' đang tạm ẩn`,
-      );
+      throw new AppException('MENU_CATEGORY_HIDDEN', { name: menuItem.name });
     }
 
     const selectedOptions = resolveSelectedOptions(
@@ -51,9 +40,9 @@ export function priceOrderItems(
 
     const unitPrice = menuItem.price;
     if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
-      throw new ConflictException(
-        `Giá món '${menuItem.name}' không phải số nguyên VND hợp lệ`,
-      );
+      throw new AppException('MENU_ITEM_PRICE_INVALID', {
+        name: menuItem.name,
+      });
     }
     const lineAmount = (unitPrice + optionsTotalPrice) * itemDto.quantity;
     if (
@@ -63,9 +52,7 @@ export function priceOrderItems(
       lineAmount < 0 ||
       !Number.isSafeInteger(totalAmount + lineAmount)
     ) {
-      throw new ConflictException(
-        'Tổng tiền đơn hàng không phải số nguyên VND an toàn',
-      );
+      throw new AppException('ORDER_TOTAL_INVALID');
     }
     totalAmount += lineAmount;
 
@@ -105,19 +92,22 @@ function resolveSelectedOptions(
     const normalizedName = normalizeOptionName(requested.name);
     const authoritative = availableOptions.get(normalizedName);
     if (!authoritative) {
-      throw new BadRequestException(
-        `Tùy chọn '${requested.name}' không tồn tại trong món '${menuItem.name}'`,
-      );
+      throw new AppException('MENU_OPTION_NOT_FOUND', {
+        option: requested.name,
+        item: menuItem.name,
+      });
     }
     if (selectedNames.has(normalizedName)) {
-      throw new BadRequestException(
-        `Tùy chọn '${requested.name}' bị chọn trùng trong món '${menuItem.name}'`,
-      );
+      throw new AppException('MENU_OPTION_DUPLICATE', {
+        option: requested.name,
+        item: menuItem.name,
+      });
     }
     if (!Number.isSafeInteger(authoritative.price) || authoritative.price < 0) {
-      throw new ConflictException(
-        `Giá tùy chọn '${authoritative.name}' của món '${menuItem.name}' không hợp lệ`,
-      );
+      throw new AppException('MENU_OPTION_PRICE_INVALID', {
+        option: authoritative.name,
+        item: menuItem.name,
+      });
     }
 
     selectedNames.add(normalizedName);

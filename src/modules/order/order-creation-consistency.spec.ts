@@ -1,4 +1,3 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Mongoose, Types } from 'mongoose';
 
 import { CategoryRepository } from '../../repositories/category.repository';
@@ -347,7 +346,7 @@ describe('Tạo đơn hàng nhất quán', () => {
         _id: userId,
         role: 'user',
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ code: 'TABLE_NOT_FOUND' });
 
     expect(tableModel.findById).toHaveBeenCalledWith(tableId);
     expect(orderCounterModel.findOneAndUpdate).not.toHaveBeenCalled();
@@ -365,7 +364,7 @@ describe('Tạo đơn hàng nhất quán', () => {
         _id: userId,
         role: 'user',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ code: 'TABLE_NOT_AVAILABLE' });
     expect(orderModel).not.toHaveBeenCalled();
   });
 
